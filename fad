@@ -1,37 +1,7 @@
-请在当前实际项目中移除生产代码里的 MSIMC_TEST_MODE 开关及相关 mock 分支，并完成防回归验证。
+如果你打开的是 src/index.html，看不到这行是正常的。前面提到的是 Angular 生产构建生成的 dist/cod-fd-ui/browser/index.html。我刚核对了当前工作区，这行确实在生成文件的第 11 行。[源码入口](/C:/Users/lxzxc/workspace/ui/src/index.html) · [生产构建入口，第 11 行 (line 11)](/C:/Users/lxzxc/workspace/ui/dist/cod-fd-ui/browser/index.html:11)
 
-要求：
+原因是 npm run deploy 会执行 ng build --configuration=production。Angular 读取源码入口、打包全局 CSS，再把带哈希的文件名写入输出 HTML。当前生产配置使用默认开启的 inlineCritical 优化，因此生成了 media="print" onload="this.media='all'"。其中 onload 会在 CSS 下载完成后把样式应用到屏幕，这也是之前触发 CSP 报错的地方。[项目构建配置 (line 35)](/C:/Users/lxzxc/workspace/ui/angular.json:35) · Angular 样式优化说明
 
-1. 先阅读适用的 AGENTS.md、CLAUDE.md，核对最新代码和已有改动，运行现有测试建立基线。
-2. 从生产入口、worker 和模块中移除：
-   - MSIMC_TEST_MODE 判断；
-   - offline-cert、offline-secret；
-   - MsimcLdapHandler、MsimcLdapIdHandler、MsimcSendHandler；
-   - 模块内 mock 注入及绕过真实调用的分支。
-3. 将 mock 保留在独立测试脚本中，不新增替代开关。
-4. 保持现有参数、配置、BU 映射、业务规则、收件人、报告格式和路径不变；保留真实调用、异常传播、资源释放及发送账本逻辑。
-5. 兼容 Windows PowerShell 5.1，避免无关重构。
+项目里还有一份容易混淆的文件：上次关闭 inlineCritical 后生成的临时验证包只有普通的 <link rel="stylesheet" …>。当前 Angular 21 的生产配置里没有 inlineCritical: false，所以两份构建结果不同。[临时验证包，第 11 行 (line 11)](/C:/Users/lxzxc/workspace/ui/.tmp/csp-index-verification/browser/index.html:11)
 
-至少验证：
-- 全 iPhone 正确生成无违规结果；
-- Mail 分隔符、发件人空格、地址去重排序及 hash 稳定性；
-- 有无违规的正确收件组；
-- LDAP/Vault/SMTP 失败不会误报成功；
-- 首次发送、重复跳过、内容变化拒绝；
-- 旧 BU 无回归，摘要及产物路径正确；
-- 设置旧环境变量也不会改变生产执行路径。
-
-测试使用实际生产逻辑，由测试侧 mock 外部依赖，不连接真实服务或发送邮件。完成语法检查、现有验证脚本及生产代码残留扫描。
-
-请直接完成修改，并生成 MSIMC_TEST_MODE_REMOVAL_REPORT.md，列明改动、测试结果、已有问题和待做的真实 QA 验证。未验证事项不得标记为通过。
-
-
-新增 enabled 节点的 PhotoImport 检查，覆盖任务退出码、四类日志、3 小时超时及 15 分钟漏跑宽限。
-新增错误码 11–17，状态与错误明细统一写入 fwd_web.prom。
-加入检查水位、并发锁和指标文件原子替换，避免遗漏巡检间发生的失败或发布不完整文件。
-
-
-Get-ADUser -Server '<configured LDAP server>' `
-    -Filter 'sAMAccountName -eq "mapped_login_id"' `
-    -Properties mail |
-    Format-List SamAccountName,mail,DistinguishedName
+要确认线上实际部署了哪一份，打开生产网站，按 F12 → Network → 刷新页面 → 选中类型为 document 的主页面请求 → Response，搜索 this.media。这里看到的就是浏览器实际收到的 HTML。搜索 this.media 比搜索完整的 styles-PRIVYQIT.css 更可靠，因为 CSS 文件名里的哈希可能随构建变化。
