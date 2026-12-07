@@ -1,51 +1,213 @@
-'use strict';
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "newProjectRoot": "projects",
+  "projects": {
+    "cod-fd-ui": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "standalone": false,
+          "skipTests": false
+        },
+        "@schematics/angular:directive": {
+          "standalone": false,
+          "skipTests": false
+        },
+        "@schematics/angular:pipe": {
+          "standalone": false,
+          "skipTests": false
+        },
+        "@schematics/angular:service": {
+          "skipTests": false
+        },
+        "@schematics/angular:class": {
+          "skipTests": false
+        }
+      },
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "app",
+      "architect": {
+        "build": {
+          "builder": "@angular-devkit/build-angular:application",
+          "options": {
+            "outputPath": "dist/cod-fd-ui",
+            "index": "src/index.html",
+            "browser": "src/main.ts",
+            "polyfills": [
+              "@angular/localize/init",
+              "zone.js"
+            ],
+            "tsConfig": "tsconfig.app.json",
+            "assets": [
+              "src/favicon.ico",
+              "src/assets",
+              "src/web.config"
+            ],
+            "styles": [
+              "node_modules/bootstrap/dist/css/bootstrap.min.css",
+              "node_modules/bootstrap-icons/font/bootstrap-icons.min.css",
+              "src/styles.css",
+              "node_modules/font-awesome/css/font-awesome.css",
+              "node_modules/print-js/dist/print.css"
+            ],
+            "scripts": [
+              "node_modules/jquery/dist/jquery.min.js",
+              "node_modules/bootstrap/dist/js/bootstrap.bundle.min.js",
+              "node_modules/print-js/dist/print.js",
+              "node_modules/datejs/lib/date.js"
 
-// Prepare all mutually constrained direct dependencies in one manifest transaction.
-// Default is a dry run. This script never installs packages or runs migrations.
-const fs = require('node:fs');
-const path = require('node:path');
-const { createHash } = require('node:crypto');
-const { execFileSync } = require('node:child_process');
-const root = path.resolve(__dirname, '../../..');
-const runner = path.join(__dirname, 'run.cjs');
-const plan = JSON.parse(execFileSync(process.execPath, [runner, '--targets'], { encoding: 'utf8' }));
-
-function main() {
-  const args = process.argv.slice(2);
-  let write = false;
-  let directory = '.';
-  for (let index = 0; index < args.length; index++) {
-    if (args[index] === '--write') write = true;
-    else if (args[index] === '--project' && args[index + 1] && !args[index + 1].startsWith('--')) {
-      directory = args[++index];
-    } else throw new Error('Usage: prepare-targets.cjs [--write] [--project WORKSPACE_SUBDIRECTORY]');
+            ]
+          },
+          "configurations": {
+            "production": {
+              "optimization": {
+                "styles": {
+                  "inlineCritical": false
+                }
+              },
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "1.5mb",
+                  "maximumError": "2mb"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "5kb",
+                  "maximumError": "10kb"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "development": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.development.ts"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "local": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.local.ts"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "qa": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": false,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.qa.ts"
+                }
+              ],
+              "outputHashing": "all"
+            },
+            "uat": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": false,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.uat.ts"
+                }
+              ],
+              "outputHashing": "all"
+            }
+        },
+        "defaultConfiguration": "production"
+      },
+        "serve": {
+          "builder": "@angular-devkit/build-angular:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "cod-fd-ui:build:production"
+            },
+            "development": {
+              "buildTarget": "cod-fd-ui:build:development"
+            },
+            "local": {
+              "buildTarget": "cod-fd-ui:build:local"
+            },
+            "qa": {
+              "buildTarget": "cod-fd-ui:build:qa"
+            },
+            "uat": {
+              "buildTarget": "cod-fd-ui:build:uat"
+            }
+          },
+          "defaultConfiguration": "development"
+        },
+        "extract-i18n": {
+          "builder": "@angular-devkit/build-angular:extract-i18n",
+          "options": {
+            "buildTarget": "cod-fd-ui:build"
+          }
+        },
+        "test": {
+          "builder": "@angular-devkit/build-angular:karma",
+          "options": {
+            "polyfills": [
+              "@angular/localize/init",
+              "zone.js",
+              "zone.js/testing"
+            ],
+            "tsConfig": "tsconfig.spec.json",
+            "assets": [
+              "src/favicon.ico",
+              "src/assets"
+            ],
+            "styles": [
+              "src/styles.css"
+            ],
+            "scripts": []
+          }
+        }
+      }
+    }
+  },
+  "cli": {
+    "analytics": false
+  },
+  "schematics": {
+    "@schematics/angular:component": {
+      "type": "component"
+    },
+    "@schematics/angular:directive": {
+      "type": "directive"
+    },
+    "@schematics/angular:service": {
+      "type": "service"
+    },
+    "@schematics/angular:guard": {
+      "typeSeparator": "."
+    },
+    "@schematics/angular:interceptor": {
+      "typeSeparator": "."
+    },
+    "@schematics/angular:module": {
+      "typeSeparator": "."
+    },
+    "@schematics/angular:pipe": {
+      "typeSeparator": "."
+    },
+    "@schematics/angular:resolver": {
+      "typeSeparator": "."
+    }
   }
-  const project = fs.realpathSync(path.resolve(root, directory));
-  const relative = path.relative(root, project);
-  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error('Project must stay inside the workspace.');
-  }
-  const file = path.join(project, 'package.json');
-  const original = fs.readFileSync(file, 'utf8');
-  const manifest = JSON.parse(original);
-  const edits = [];
-  for (const [name, version] of Object.entries(plan.packages)) {
-    const sections = ['dependencies', 'devDependencies'].filter(section =>
-      Object.hasOwn(manifest[section] || {}, name));
-    if (sections.length !== 1) throw new Error(`${name}: expected exactly one direct declaration; inspect the plan.`);
-    const section = sections[0];
-    const from = manifest[section][name];
-    if (from !== version) edits.push({ name, section, from, to: version });
-    manifest[section][name] = version;
-  }
-  const undeclared = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies })
-    .filter(name => (name.startsWith('@angular/') || name.startsWith('@angular-devkit/')) && !plan.packages[name]);
-  if (undeclared.length) throw new Error(`Additional Angular packages need coordinated review: ${undeclared.join(', ')}`);
-  const sha256 = createHash('sha256').update(original).digest('hex');
-  if (write) {
-    fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
-  }
-  console.log(JSON.stringify({ mode: write ? 'write' : 'dry-run', file, beforeSha256: sha256, edits }, null, 2));
 }
-
-try { main(); } catch (error) { console.error(error.message); process.exitCode = 1; }
