@@ -25,3 +25,28 @@ NEW Rep
 1. 让发布版本包含 inlineCritical: false。 它位于 production.optimization.styles，目前仍是工作区的未提交改动。我用当前配置重新构建后，首页生成了普通的 <link rel="stylesheet" href="styles-PRIVYQIT.css">，消除了对内联脚本的依赖。代价是首次渲染可能需要等待全局 CSS 下载。[angular.json (line 67)](C:/Users/lxzxc/workspace/ui/angular.json:67) · Angular 样式优化选项
 2. 运行 npm run deploy 重新构建，将本次生成的 dist/cod-fd-ui/browser/ 整包发布到 IIS。 项目里的 deploy 脚本只负责构建。随包发布的 web.config 已配置 script-src 'self'。现有 style-src 'self' 'unsafe-inline' 可继续供 Angular 在运行时插入组件样式。[构建脚本 (line 10)](C:/Users/lxzxc/workspace/ui/package.json:10) · [web.config (line 41)](C:/Users/lxzxc/workspace/ui/src/web.config:41) · Angular CSP 说明
 线上故障时的原始响应尚未核对。上线验收时，在浏览器 Network 中打开首页的 Document 请求，确认 Response 里的全局样式 <link> 已没有 media="print" 和 onload，同时确认 Response Headers 里的 script-src 已恢复为 'self'。新旧包的 CSS 文件名和内容都相同，单看 CSS 的文件名或状态码无法区分两版。
+
+
+
+建议生产保留 inlineCritical: false 和 script-src 'self'。 QA 没发现问题，最可能的原因是 QA 构建出的首页没有内联 onload。我也用项目的实际生产包测了首页，在两档网速下都没有观察到稳定的首屏变慢。
+为什么同一条 CSP 在 QA 没报错
+本地 QA 验证包和旧生产包的 web.config 都配置了 script-src 'self'，但浏览器收到的 HTML 不同。
+构建	全局 CSS 的加载方式	严格 CSP 下的结果
+QA	optimization: false，生成普通 <link rel="stylesheet">	CSS 直接用于屏幕，无内联事件需要执行
+旧生产包	media="print"，依赖 onload="this.media='all'"	onload 被拦截，完整样式表只用于打印
+
+
+所以，如果 QA 当时使用 --configuration=qa 构建，测试时就没有经过这条会出错的路径。如果 QA 当时也运行了 npm run deploy，该脚本固定使用 production，就需要对比两台服务器实际返回的首页 HTML 和 CSP 响应头。仅凭本地验证包无法确定当时上线的是哪一份。[QA 构建配置 (line 108)](C:/Users/lxzxc/workspace/ui/angular.json:108) · [QA 首页 (line 11)](C:/Users/lxzxc/workspace/ui/dist/verify-qa/browser/index.html:11) · [旧生产首页 (line 11)](C:/Users/lxzxc/workspace/ui/dist/cod-fd-ui/browser/index.html:11) · [部署脚本 (line 10)](C:/Users/lxzxc/workspace/ui/package.json:10)
+首次响应会慢多少
+浏览器收到 HTML 首字节（TTFB）之后才会发现样式表。关闭 inlineCritical 可能影响的是首次内容绘制（FCP）。新旧包都会下载同一份全局 CSS，差别在于浏览器是否要等它才能绘制。浏览器关键渲染路径
+
+我用本地 Chrome 打开实际首页的“无浏览历史”状态，对比了旧包加临时 'unsafe-inline' 和新包加严格 CSP。两边使用相同的 JS、CSS 和 gzip，每档网络、每个版本各测 7 次冷缓存，取中位数。
+模拟下行 / 延迟	HTML 首字节，旧 → 新	首页首次内容绘制，旧 → 新	首屏差值
+20 Mbps / 20 ms	24 → 25 ms	432 → 412 ms	快 20 ms
+2 Mbps / 100 ms	105 → 105 ms	2,340 → 2,344 ms	慢 4 ms
+
+
+两组差值都在重复测量的波动范围内。慢网下，新包的 CSS 在 0.94 秒下载完，主 JS 在 2.24 秒才下载完。这个项目的入口是空的 <app-root>，首页内容要等 Angular 启动才出现，所以这次 CSS 的等待时间与 JS 下载重叠了。真实登录、业务接口和生产网关的耗时仍需在对应环境测量。[应用入口 (line 18)](C:/Users/lxzxc/workspace/ui/src/index.html:18)
+优先改进的两件事
+1. 让 QA 验收覆盖生产构建。 最可靠的是在预发布环境测试待发布的同一份产物。如果必须使用 QA 环境文件，当前仓库可用 ng build --configuration=qa,production。我核对了合并结果，它会保留 QA 环境文件替换，并采用 production 的样式优化配置。验收时用严格 CSP 打开页面，断言一个 Bootstrap d-flex 元素的计算样式确实为 display: flex，就能捕获这次错版。Angular 多配置合并规则
+2. 先确认 IIS 实际压缩了 CSS 和 JS。 这份生产 CSS 原始为 352.8 kB，实测 gzip 后为 53.3 kB。在生产 Network 面板查看 styles-*.css 和 main-*.js 的 Content-Encoding 及实际传输大小。带内容哈希的 CSS、JS 适合长期缓存，`index.html` 则继续及时重新验证。如果真实登录首页也显示 CSS 明显早于主 JS 完成，下一步应优先分析主 JS 的首屏体积
