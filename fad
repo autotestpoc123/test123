@@ -5,3 +5,23 @@
 项目里还有一份容易混淆的文件：上次关闭 inlineCritical 后生成的临时验证包只有普通的 <link rel="stylesheet" …>。当前 Angular 21 的生产配置里没有 inlineCritical: false，所以两份构建结果不同。[临时验证包，第 11 行 (line 11)](/C:/Users/lxzxc/workspace/ui/.tmp/csp-index-verification/browser/index.html:11)
 
 要确认线上实际部署了哪一份，打开生产网站，按 F12 → Network → 刷新页面 → 选中类型为 document 的主页面请求 → Response，搜索 this.media。这里看到的就是浏览器实际收到的 HTML。搜索 this.media 比搜索完整的 styles-PRIVYQIT.css 更可靠，因为 CSS 文件名里的哈希可能随构建变化。
+
+NEW Rep
+
+建议把新构建的首页和 script-src 'self' 一起发布。 当前工作区已经有合适的配置，但现有 dist 里的首页仍依赖内联 onload。我在本地 Chrome 复现了它导致样式失效的过程。[生产构建配置 (line 67)](C:/Users/lxzxc/workspace/ui/angular.json:67) · [现有 dist 首页 (line 11)](C:/Users/lxzxc/workspace/ui/dist/cod-fd-ui/browser/index.html:11)
+为什么脚本策略会影响页面排版
+旧包用下面这行加载包含 Bootstrap 和项目样式的全局 CSS。
+<link rel="stylesheet" href="styles-PRIVYQIT.css" media="print" onload="this.media='all'">
+浏览器先按打印样式下载 CSS，再靠 onload 把它切换为适用于屏幕。`onload` 属于内联 JavaScript，受 script-src 'self' 限制。它被拦截后，即使 CSS 请求返回 200，完整样式表仍只对打印生效。临时加上 'unsafe-inline' 会让这段代码执行，也会放行页面里的其他内联脚本和事件处理器，削弱 CSP 对 XSS 的防护。W3C 对内联事件处理器的规定
+
+我用新旧首页的样式标签和同一份 CSS 实测了 Bootstrap 的 d-flex 布局类。
+首页	script-src	Chrome 实测结果
+现有 dist	'self'	display: block，报 script-src-attr 违规
+现有 dist	'self' 'unsafe-inline'	display: flex，布局恢复
+当前配置重新构建	'self'	display: flex，无该违规
+
+
+生产怎么改
+1. 让发布版本包含 inlineCritical: false。 它位于 production.optimization.styles，目前仍是工作区的未提交改动。我用当前配置重新构建后，首页生成了普通的 <link rel="stylesheet" href="styles-PRIVYQIT.css">，消除了对内联脚本的依赖。代价是首次渲染可能需要等待全局 CSS 下载。[angular.json (line 67)](C:/Users/lxzxc/workspace/ui/angular.json:67) · Angular 样式优化选项
+2. 运行 npm run deploy 重新构建，将本次生成的 dist/cod-fd-ui/browser/ 整包发布到 IIS。 项目里的 deploy 脚本只负责构建。随包发布的 web.config 已配置 script-src 'self'。现有 style-src 'self' 'unsafe-inline' 可继续供 Angular 在运行时插入组件样式。[构建脚本 (line 10)](C:/Users/lxzxc/workspace/ui/package.json:10) · [web.config (line 41)](C:/Users/lxzxc/workspace/ui/src/web.config:41) · Angular CSP 说明
+线上故障时的原始响应尚未核对。上线验收时，在浏览器 Network 中打开首页的 Document 请求，确认 Response 里的全局样式 <link> 已没有 media="print" 和 onload，同时确认 Response Headers 里的 script-src 已恢复为 'self'。新旧包的 CSS 文件名和内容都相同，单看 CSS 的文件名或状态码无法区分两版。
