@@ -7,3 +7,16 @@ v4 适合作为定稿候选。 手机宽表局部横滑、保留现有全部筛�
 其余不确定项已有明确时点。相关模块实施前确认历史保留政策、照片在实际 CSP 下的解码与内存表现，以及群组唯一标识、角色主体和 Excel 空值语义。上线前完成真机筛选与键盘操作、VoiceOver、Teams 收件人、最大工作簿和回滚演练。这些事项无需全部提前到设计签批。
 
 本轮优化 QA 构建通过，桌面 Edge 测试 135/135、导出模拟测试 1/1 通过。初始包为 1.80 MB，超过 1.50 MB 告警值。六项跨模型意见中，2 项接受、4 项部分接受，依据和验收条件已记录在[跨模型评审处置矩阵](C:/Users/lxzxc/workspace/ui/docs/design/cross-model-review-resolution.md)和[更新后的验证计划](C:/Users/lxzxc/workspace/ui/docs/design/validation-plan.md)。
+
+
+| 优化项 | 当前设计 | 建议设计 |
+|---|---|---|
+| 最大并发数 | 4 | 保持 4 |
+| HTTP Timeout | 无 | 15 秒 |
+| 请求链超时保护 | 无 | 增加 |
+| Profile 256 优先级 | visible | **high** |
+| Org Tree 可见头像 | visible | visible |
+| 预加载头像 | prefetch | prefetch |
+| 256 独立预留槽位 | 无 | 暂不实施，先验证 |
+| 正常缓存 TTL | 1 小时 | 保持 |
+| LRU | 400 | 保持 |
