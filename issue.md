@@ -43,3 +43,11 @@ window.dispatchEvent(
 );
 4. 点击右上角用户名，打开 User Profile。
 5. 观察大头像及 Network 请求。
+
+6. **建议保留第一次修复：头像服务继续不监听 `beforeunload`，同时保留对应的回归测试。** 我核对了当前代码，正式代码在 Angular 的 `ngOnDestroy()` 中清理头像资源，`beforeunload` 只在测试中模拟触发。
+
+原因是 `beforeunload` 触发时，用户仍可能取消离开，继续使用原标签页。你在 Console 里执行 `window.dispatchEvent(...)` 也会触发监听器，但页面会继续运行。如果监听器此时销毁头像服务，`destroyed` 会保持为 `true`。之后打开 Profile 或展开 Org Tree，新的 `getPhoto()` 调用都会直接返回 `null`，**256 大图和新加载的 48 小图都不会发出 HTTP 请求**。新开标签页会创建新的服务实例，因此又能加载。[头像请求入口](C:/Users/lxzxc/workspace/ui/src/app/service/user-photo.service.ts:75) · [服务销毁逻辑](C:/Users/lxzxc/workspace/ui/src/app/service/user-photo.service.ts:384)
+
+**后加的 15 秒和 20 秒超时不能替代这项修复。** 超时处理针对已经派发、一直等不到结果的请求。服务被提前销毁时，请求在入口就已结束，超时机制没有机会生效。
+
+现有回归测试也值得保留。它模拟触发 `beforeunload` 后留在原页，检查已显示头像的 Blob URL 仍然有效，并验证同一标签页还能请求 Profile 的 256 和另一位 Org Tree 用户的 48。这直接覆盖了你手动复现的现象。至于最初用户报告的持续灰圈，现有证据仍不足以确定当时也触发了 `beforeunload`。[回归测试](C:/Users/lxzxc/workspace/ui/src/app/service/user-photo.service.spec.ts:684)
