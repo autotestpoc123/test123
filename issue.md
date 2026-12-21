@@ -33,3 +33,13 @@ Tom 再次打开 Alice Profile
 
 
 。因此，API 只记录一条 256 是符合预期的；如果两台 IIS 都完全没有这第一条 256，则需要追踪首次请求走到了哪里。 核对时尤其要区分 API 日志记录的是“请求进入”还是“请求完成”。如果日志只在完成时写入，请求挂起期间查不到记录，并不能证明它没到。
+
+
+1. 登录系统，等待右上角小头像正常显示。
+2. 打开 Chrome DevTools，进入 Network，过滤 photos。
+3. 在 Console 中执行以下代码，模拟触发离页事件但保留当前页面。
+window.dispatchEvent(
+  new Event('beforeunload', { cancelable: true })
+);
+4. 点击右上角用户名，打开 User Profile。
+5. 观察大头像及 Network 请求。
