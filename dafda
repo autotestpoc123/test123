@@ -1,0 +1,8 @@
+ $taskException = $_.Exception
+            $sourceContext = ''
+            # InvocationInfo can point to the caller. Keep the first script frame without paths or source text.
+            if ($_.FullyQualifiedErrorId -match '^(CannotIndex|VariableIsUndefined|PropertyNotFoundStrict)(,|$)' -and
+                $_.ScriptStackTrace -match '[\\/](?<file>[^\\/\r\n:]+\.psm?1):[^\d\r\n]*(?<line>\d+)') {
+                $sourceContext = " [task=$taskName, source=$($Matches.file):$($Matches.line)]"
+            }
+            $errorMessage = $taskException.Message + $sourceContext
