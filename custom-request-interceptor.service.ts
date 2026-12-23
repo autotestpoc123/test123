@@ -5,7 +5,8 @@ import * as _ from 'underscore';
 import { NotificationService } from '../service/notification.service';
 import { Observable, catchError, throwError, finalize } from 'rxjs';
 import { URL_GET_USER_PHOTO } from '../data/constants';
-import { GROUP_EXPORT_HANDLES_ERRORS } from '../service/group-members-export.service';
+
+export const SKIP_ERROR_NOTIFICATION_HEADER = 'X-Skip-Error-Notification';
 
 @Injectable()
 export class CustomInterceptor implements HttpInterceptor {
@@ -16,29 +17,34 @@ export class CustomInterceptor implements HttpInterceptor {
     this.debouncedSetStatus = _.debounce(() => this.setStatus(), 10);
   }
 
-  intercept(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
-
-    // UserPhotoService handles photo failures without logging employee URLs.
-    if (request.url.startsWith(URL_GET_USER_PHOTO)) {
-      return next.handle(request);
-    }
-
-    this.setLoadingStatus(true);
-    const outgoing = request.clone({
-      headers: request.headers.set('Cache-Control', 'no-cache')
-        .set('Pragma', 'no-cache')
-    });
-
-    return next.handle(outgoing).pipe(
-      catchError((error: HttpErrorResponse) => {
-        if (request.context.get(GROUP_EXPORT_HANDLES_ERRORS)) {
-          return throwError(() => error);
-        }
-        return this.handleError(error);
-      }),
-      finalize(() => this.setLoadingStatus(false))
-    );
+intercept(request: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
+  // UserPhotoService handles photo failures without logging employee URLs.
+  if (request.url.startsWith(URL_GET_USER_PHOTO)) {
+    return next.handle(request);
   }
+
+  const skipErrorNotification = request.headers.has(SKIP_ERROR_NOTIFICATION_HEADER);
+  this.setLoadingStatus(true);
+
+  let headers = request.headers
+    .set('Cache-Control', 'no-cache')
+    .set('Pragma', 'no-cache');
+
+  if (skipErrorNotification) {
+    headers = headers.delete(SKIP_ERROR_NOTIFICATION_HEADER);
+  }
+  const outgoing = request.clone({ headers });
+
+  return next.handle(outgoing).pipe(
+    catchError((error: HttpErrorResponse) => {
+      if (skipErrorNotification) {
+        return throwError(() => error);
+      }
+      return this.handleError(error);
+    }),
+    finalize(() => this.setLoadingStatus(false))
+  );
+}
 
   setLoadingStatus(isLoading: boolean) {
     isLoading ? this.alertCount++ : this.alertCount--;
@@ -85,7 +91,7 @@ export class CustomInterceptor implements HttpInterceptor {
           this.notificationService.setNotificationData('alert-danger', 'Login failed.' + message, '');
           break;
         default:
-          message = (err.error ? (typeof err.error == 'string' ? err.error : err.statusText) : err.message) || 'Error occured while trying to connect ' + (err.url && err.url.slice(err.url.indexOf('rest') + 4) || err.error.target.__zone_symbol_xhrURL.slice(6));
+          message = (err.error ? (typeof err.error == 'string' ? err.error : err.statusText) : err.message) || 'Error occurred while trying to connect ' + (err.url && err.url.slice(err.url.indexOf('rest') + 4) || err.error.target.__zone_symbol_xhrURL.slice(6));
           this.notificationService.setNotificationData('alert-danger', 'HTTP Request Error-' + err.status + ':' + message, '');
       }
       return throwError(() => err);
