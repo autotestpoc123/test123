@@ -11,3 +11,24 @@ foreach ($name in $taskNames) {
 
 Get-ScheduledTask -TaskName $taskNames |
     Select-Object TaskName, State
+
+
+    Angular User Profile
+        │
+        │ GET /photos/Alice?size=256
+        ▼
+       F5
+        ▼
+       IIS
+        ▼
+  ASP.NET Core API
+        │
+        ├── 检查 NAS 文件是否存在
+        ├── 检查 ETag
+        ├── 检查 MemoryCache
+        ├── 等待 SemaphoreSlim
+        ├── 读取 NAS 原始图片
+        ├── MagicScaler 解码、缩放
+        ├── JPEG 编码
+        ├── 写入 MemoryCache
+        └── 返回图片
