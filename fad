@@ -1,162 +1,129 @@
-有了这个前提，我建议进一步简化之前的设计，缩小修改范围。
-一、最终业务规则
-BU	Department	Account	Windows	iOS(iPhone)	Android / Mac / iPad
-MSIMC	test BU	任意用户	✅ 允许	✅ 允许	❌ 违规
-MSIMC	其他部门	abconwer1	✅ 允许	✅ 允许	❌ 违规
-MSIMC	其他部门	abconwer2	✅ 允许	✅ 允许	❌ 违规
-MSIMC	其他部门	普通用户	❌ 违规	✅ 允许	❌ 违规
-MSMS	任意部门	任意用户	原有规则	原有规则	原有规则
-MSBIC	任意部门	任意用户	原有规则	原有规则	原有规则
-以上继续沿用现有的 iPhone 全局允许规则。
-二、推荐实现方案
-建议采用 MSIMC 独立配置 + MSIMC 专属过滤函数。
+根据当前项目代码，这两个 Bug 可以通过 Chrome DevTools 分别模拟，**无需修改前端代码和后端 API**。
 
-当前 [wecom_devicelog_analysis.ps1 第 195–251 行 (line 195)](./wecom_devicelog_analysis.ps1#L195) 已经具备完全独立的 MSIMC 分支，并且处理完成后直接 return。
+| Bug | 大头像 `size=256` | 小头像 `size=48` |
+|---|---|---|
+| 灰色圆圈 | 请求仍在等待结果 | 正常返回 |
+| 蓝色人形 | 请求失败，进入默认头像状态 | 正常返回 |
 
-因此可以充分利用现有结构，无需重构其他 BU 的处理逻辑。
-1. 在 MSIMC 任务中增加配置
-修改 [analysis_task_config.psd1 第 99 行 (line 99)](./analysis_task_config.psd1#L99) 的 device-msimc 配置。
-@{
-    Name = 'device-msimc'
-    Type = 'device'
-    BU = 'MSIMC'
-    Enabled = $false
-    InputDirectory = '{InputRoot}'
-    FileNamePattern = 'msimc_device_log.xlsx'
+## 一、复现大头像显示灰色圆圈，小头像正常
 
-    DevicePlatformExceptions = @{
-        Enabled = $true
+### 操作步骤
 
-        Departments = @(
-            'test BU'
-        )
+1. 使用 Chrome 打开系统，按 `F12`，进入 **Network**。
+2. 勾选 `Disable cache` 和 `Preserve log`。
+3. 搜索一个有正常照片的用户 Alice，进入 User Profile。
+4. 在 Network 中过滤 `photos`，找到以下两个请求。
 
-        Accounts = @(
-            'abconwer1'
-            'abconwer2'
-        )
+   ```text
+   /photos/alice?size=256
+   /photos/alice?size=48
+   ```
 
-        AllowedPlatforms = @(
-            'windows'
-        )
-    }
-}
-这里保留当前任务的 Enabled = $false 状态，任务是否启用由原有部署配置决定。
+5. 右键点击 `size=256` 的请求，选择 **Throttle request**，仅针对该 URL。
+6. 在弹出的 `Request conditions` 中添加自定义限速配置。
 
-由于目前只有一组特殊权限，使用一个 Hashtable 就足够了，暂时无需设计多组规则引擎。
-2. 仅在 MSIMC 分支传递配置
-在 [Invoke-AuditLog.ps1 第 469 行 (line 469)](./Invoke-AuditLog.ps1#L469) 现有的 MSIMC 判断内部增加参数传递。
-if ($taskBU -eq 'MSIMC') {
-    # 保留现有 MSIMC 配置处理
+   | 参数 | 设置值 |
+   |---|---|
+   | Download | 10000 Kbps |
+   | Upload | 10000 Kbps |
+   | Latency | 10000 ms |
 
-    if ($task.ContainsKey('DevicePlatformExceptions')) {
-        $deviceArgs.DevicePlatformExceptions =
-            $task.DevicePlatformExceptions
-    }
-}
-这样可以从任务调用层面隔离其他 BU。
-3. 增加 MSIMC 专属判断函数
-建议在 wecom_devicelog_analysis.ps1 内部定义。
-function Test-MsimcDevicePlatformException {
-    param(
-        [string]$Account,
-        [string]$Department,
-        [string]$Platform,
-        [hashtable]$Exceptions
-    )
+7. 保持 DevTools 打开，按 `Ctrl + Shift + R` 强制刷新页面。
+8. 观察 User Profile 页头和 Org Tree 中 Alice 本人的头像。
 
-    if (-not $Exceptions -or
-        $Exceptions.Enabled -ne $true) {
-        return $false
-    }
+### 预期复现结果
 
-    $accountKey = $Account.Trim().ToLowerInvariant()
-    $departmentKey = $Department.Trim()
-    $platformKey = $Platform.Trim().ToLowerInvariant()
+- 大头像显示灰色圆圈，持续约 10 秒。
+- Org Tree 小头像正常显示。
+- 用户姓名、职位等信息正常显示。
+- Network 中 `size=256` 显示 `Pending`。
+- Network 中 `size=48` 请求成功。
 
-    $isAllowedPlatform =
-        $Exceptions.AllowedPlatforms -contains $platformKey
+### 进一步模拟频繁切换用户
 
-    $isAllowedDepartment =
-        $departmentKey -and
-        $Exceptions.Departments -contains $departmentKey
+在大头像仍然显示灰圈期间，快速执行以下操作。
 
-    $isAllowedAccount =
-        $accountKey -and
-        $Exceptions.Accounts -contains $accountKey
+```text
+Alice → Bob → Alice
+```
 
-    return (
-        $isAllowedPlatform -and
-        ($isAllowedDepartment -or $isAllowedAccount)
-    )
-}
-该函数只负责判断新增的例外规则，现有 iPhone 基础规则继续单独保留。
-三、MSIMC 分支的推荐执行顺序
-这是本次修改最值得注意的地方。
-MSIMC Device Log
-        │
-        ▼
-Account 身份映射
-        │
-        ▼
-LDAP 身份验证
-        │
-        ├── 无效账号 → SkippedIdentityCount++
-        │
-        ▼
-AnalyzedRecordCount++
-        │
-        ▼
-解析 Department
-        │
-        ▼
-是否为 ios(iphone)？
-        │
-        ├── Yes → 跳过
-        │
-        ▼
-是否命中 MSIMC 例外规则？
-        │
-        ├── Yes → ExemptedRecordCount++ → 跳过
-        │
-        ▼
-加入 msimcViolations
-        │
-        ▼
-生成违规报告
-这个顺序也能解决之前发现的 MSIMC 全部设备合规时，程序错误抛出 could not identify any account 的问题。
+观察返回 Alice 后，大头像是否仍然是灰色圆圈，以及是否复用了第一次尚未结束的 256 请求。
 
-需要保证以下三种结果能够正确区分。
-场景	预期结果
-所有有效用户使用允许的设备	发送 No Violation 邮件
-部分有效用户使用违规设备	发送 Violation 邮件
-所有用户均无法通过身份验证	分析失败，保留原有异常机制
-四、MSIMC 特有的身份映射问题
-当前 MSIMC 已经引入了 convert_table.xlsx 身份映射机制，因此特殊账号还需要明确匹配哪个字段。
-匹配对象	数据来源
-WeCom Account	$record.Account
-Corporate Account	$resolutions[$userId].CorporateAccount
-AD Login ID	$deviceUsersByAccount[$userId].SamAccountName
-建议优先使用原始设备日志中的 Account 进行例外匹配，前提是客户提供的两个账号属于 WeCom Account。
+**注意：** 当前版本存在 15 秒 HTTP 超时和 20 秒 RxJS 看门狗保护。单次请求超时后通常会转为默认人形。因此，这个方法可以复现灰圈等待现象，但不能证明现场持续几分钟不恢复的灰圈根因。
 
-身份映射和 LDAP 验证仍然正常执行，避免特殊账号绕过现有身份校验。
-五、最终修改范围
-文件	修改内容
-analysis_task_config.psd1	仅增加 MSIMC Device 例外配置
-Invoke-AuditLog.ps1	仅在 MSIMC Device 分支传递参数
-wecom_devicelog_analysis.ps1	增加专属函数，调整 MSIMC 判定顺序
-tools/Test-MsimcDeviceExceptions.ps1	新增离线回归测试
-以下功能全部保持原样。
-- MSMS Device Analysis
-- MSBIC Device Analysis
-- 所有 Mail Analysis
-- Identity Mapping
-- LDAP 查询机制
-- 邮件模板及发送机制
-- Scheduler 和 Watcher
-目前只剩一个关键业务问题需要确认。
+---
 
-对于 MSIMC 中不属于 test BU、也不是两个特殊账号的普通员工，客户希望他们：
-- 方案 A（推荐）：仍然允许使用 iPhone，其他设备违规。新增规则仅额外开放 Windows。
-- 方案 B：连 iPhone 也不允许使用，只有指定部门和两个特殊账号才允许使用 Windows 和 iPhone。
-两个方案的业务含义不同。方案 A 可以最大程度保持现有审计行为，方案 B 则意味着需要调整 MSIMC 现有的基础合规规则。
+## 二、复现大头像显示蓝色人形，小头像正常
+
+### 操作步骤
+
+1. 清除上一个测试中的限速规则。
+2. 打开一个有正常照片的用户 Alice。
+3. 按 `F12`，进入 **Network**。
+4. 过滤 `photos`。
+5. 右键点击以下请求。
+
+   ```text
+   /photos/alice?size=256
+   ```
+
+6. 选择 **Block request**，只阻止该 URL。
+7. 确认 `Request conditions` 中已启用拦截规则。
+8. 按 `Ctrl + Shift + R` 强制刷新页面。
+
+### 预期复现结果
+
+- 大头像显示默认人形图标。
+- Org Tree 中 Alice 的小头像正常显示。
+- 用户其他资料正常显示。
+- Network 中出现以下结果。
+
+| 请求 | 状态 |
+|---|---|
+| `alice?size=256` | 🔴 `(blocked:devtools)` |
+| `alice?size=48` | 🟢 `200 OK` |
+
+### 进一步复现解除拦截后仍然显示人形
+
+1. 取消 `size=256` 的拦截规则。
+2. **不要刷新浏览器。**
+3. 在失败后的 30 秒内搜索 Bob。
+4. 再次搜索 Alice。
+
+此时 Alice 的大头像仍可能显示默认人形，并且 Network 中没有新的 256 请求。
+
+5. 从首次请求失败开始等待超过 30 秒。
+6. 再次搜索 Alice，进入其 User Profile。
+
+如果接口正常，大头像应恢复显示。
+
+这是因为当前代码对网络失败设置了 **30 秒失败缓存**，缓存过期后需要重新进入用户页面才会触发重试。
+
+---
+
+## 三、如何准确判断复现的是哪个 Bug
+
+在 F12 → Elements 中检查页头的 `user-avatar` 元素。
+
+| 检查项 | Bug 1 灰色圆圈 | Bug 2 蓝色人形 |
+|---|---|---|
+| DOM 元素 | `.avatar-placeholder` | `.avatar-default .fa-user` |
+| `loaded` | `false` | `true` |
+| `photoUrl` | `null` | `null` |
+| 请求状态 | 等待中或排队中 | 已失败或命中空结果缓存 |
+| 点击头像重试 | 不支持 | 不支持 |
+
+当前工作区默认人形的 CSS 颜色是 `#2b2b2b`，实际部署版本可能显示蓝色，建议以 DOM 元素作为判断依据。
+
+Chrome 145 及以上版本支持针对单个请求限速，具体操作可参考 [Chrome 官方 Request conditions 文档](https://developer.chrome.com/docs/devtools/request-conditions)。
+
+## 四、测试注意事项
+
+- 只控制 `size=256`，不要拦截整个 `/photos/` 接口。
+- 小头像应检查 Org Tree 中目标用户本人的照片，右上角导航栏头像属于当前登录用户。
+- 每组测试开始前强制刷新，避免 Angular 内存缓存影响复现。
+- 测试结束后删除限速和拦截规则。
+
+**验证结果：** 已运行当前项目头像相关的四组自动化测试，109 项全部通过，覆盖请求超时、用户切换、失败缓存及重新请求等行为。以上手动步骤属于故障模拟，尚未在实际 QA 或生产环境验证现场根因。
+
+项目中已有更完整的[头像故障排查与复现指南](docs/profile-photo-troubleshooting.zh-CN.md)。
