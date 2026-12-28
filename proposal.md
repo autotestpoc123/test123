@@ -8,8 +8,8 @@
 
 | 区域 | 项目现状 | 拟实施改动 |
 | --- | --- | --- |
-| 人员表和群组表 | 横向滚动设在 `<table>` 本身，筛选输入框和下拉框位于表头。人员表的 Contact 列最小宽度为 280px。 | 将 `overflow-x: auto` 放到宽度受父容器约束的表格外层。让表头、筛选框和数据行一起横滑并保持列对齐。标题、操作菜单和分页留在容器外。各页面沿用原有的列可见性和筛选配置。[人员表](src/app/components/common/user-table/user-table.component.html) · [群组表](src/app/components/common/group-table/group-table.component.html) |
-| 导航与搜索建议 | 搜索建议面板固定为 800px，窄屏上可能超出可见区域。 | 桌面保留 800px 的展开宽度，窄屏以实际可用空间为上限。为长姓名、邮箱和群组名留出换行空间，确保打开软键盘后仍能点选建议。[导航模板](src/app/components/common/navigation-bar/navigation-bar.component.html) |
+| 人员表和群组表 | 横向滚动设在 `<table>` 本身，筛选输入框和下拉框位于表头。人员表的 Contact 列最小宽度为 280px。 | 1.将 `overflow-x: auto` 放到宽度受父容器约束的表格外层。让表头、筛选框和数据行一起横滑并保持列对齐。标题、操作菜单和分页留在容器外。各页面沿用原有的列可见性和筛选配置。[人员表](src/app/components/common/user-table/user-table.component.html) · [群组表](src/app/components/common/group-table/group-table.component.html) 2.Export user table, grou table button在iphone上能否做成可控制的开关，在允许的情况导出button可以点击导出excel 文件|
+| 导航与搜索建议 | 搜索面板固定为 800px，窄屏上可能超出可见区域。 | 桌面保留 800px 的展开宽度，窄屏以实际可用空间为上限。为长姓名、邮箱和群组名留出换行空间，确保打开软键盘后仍能点选建议。iphone上能否采用自适应宽度 + 最大宽度限制（Responsive Width + Max Width 的方案[导航模板](src/app/components/common/navigation-bar/navigation-bar.component.html) |
 | 页面滚动与详情 | 根元素启用了横向滚动，`body` 和主内容区又设置了溢出裁切。 | 从表格外层向上检查造成溢出的元素，按需调整窄屏布局。页面保持纵向滚动，横向手势仅移动宽表。检查菜单、详情提示和按钮在触屏上能否点开和关闭。[全局样式](src/styles.css) |
 
 ## 验收标准
